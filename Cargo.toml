@@ -1,0 +1,25 @@
+[package]
+name = "MallzDev-rust-engine"
+version = "0.1.0"
+edition = "2024"
+authors = ["MallzDev"]
+description = "Ergonomic Pure Rust WhatsApp Bot Engine & SDK (gaya zapo-js) dengan Auto LID↔PN, Interactive Buttons, Carousel, Media & Group Helpers"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/Hikmal1233/MallzDev-rust-engine"
+homepage = "https://github.com/Hikmal1233/MallzDev-rust-engine"
+keywords = ["whatsapp", "bot", "whatsapp-bot", "rust", "sdk"]
+categories = ["network-programming", "api-bindings"]
+exclude = ["*.db", "*.db-*", ".env"]
+
+[lib]
+name = "mallzdev_rust_engine"
+path = "src/lib.rs"
+
+[dependencies]
+whatsapp-rust = "0.8"
+tokio = { version = "1", features = ["full"] }
+qrcode = "0.14"
+dotenvy = "0.15"
+thiserror = "2"
+serde_json = "1"
