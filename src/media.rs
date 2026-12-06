@@ -1,3 +1,6 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
+
 use whatsapp_rust::download::{DownloadLimits, MediaType};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::upload::UploadOptions;
@@ -5,6 +8,49 @@ use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 
 use crate::error::{EngineError, EngineResult};
+
+/// Cache ringan in-memory (FIFO ring) untuk menyimpan payload media asli (termasuk View-Once)
+/// berdasarkan `message_id`. Diperlukan karena WhatsApp menghapus `media_key` & `file_sha256`
+/// dari `quoted_message` saat pesan View-Once di-reply.
+#[derive(Debug)]
+pub struct MediaMessageCache {
+    max_entries: usize,
+    inner: Mutex<(VecDeque<String>, HashMap<String, wa::Message>)>,
+}
+
+impl MediaMessageCache {
+    pub fn new(max_entries: usize) -> Self {
+        Self {
+            max_entries: max_entries.max(32),
+            inner: Mutex::new((VecDeque::new(), HashMap::new())),
+        }
+    }
+
+    pub fn insert(&self, id: String, msg: wa::Message) {
+        if id.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.inner.lock() {
+            let (order, map) = &mut *guard;
+            if !map.contains_key(&id) {
+                while order.len() >= self.max_entries {
+                    if let Some(old_id) = order.pop_front() {
+                        map.remove(&old_id);
+                    }
+                }
+                order.push_back(id.clone());
+            }
+            map.insert(id, msg);
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Option<wa::Message> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|guard| guard.1.get(id).cloned())
+    }
+}
 
 /// Jenis media WhatsApp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -6,7 +6,7 @@
 
 [![Rust](https://img.shields.io/badge/Rust-2024_Edition-orange?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
-[![Version](https://img.shields.io/badge/Release-v0.1.0-38BDF8?style=for-the-badge)](https://github.com/Hikmal1233/MallzDev-rust-engine/tags)
+[![Version](https://img.shields.io/badge/Release-v0.1.1-38BDF8?style=for-the-badge)](https://github.com/Hikmal1233/MallzDev-rust-engine/tags)
 [![Stars](https://img.shields.io/github/stars/Hikmal1233/MallzDev-rust-engine?style=for-the-badge&color=F59E0B)](https://github.com/Hikmal1233/MallzDev-rust-engine/stargazers)
 
 **Engine & SDK Bot WhatsApp Pure Rust (gaya ergonomis `zapo-js`)**  

@@ -10,7 +10,7 @@ use whatsapp_rust::store::SqliteStore;
 use crate::config::EngineConfig;
 use crate::context::Ctx;
 use crate::error::{EngineError, EngineResult};
-use crate::media;
+use crate::media::{self, MediaMessageCache};
 use crate::router::{BoxFuture, CommandSummary, Router};
 
 type RawMessageHook = Arc<dyn Fn(Ctx) -> BoxFuture<'static, EngineResult<()>> + Send + Sync>;
@@ -74,6 +74,7 @@ impl MallzEngine {
         let cfg = Arc::new(self.config);
         let router = Arc::new(self.router);
         let summaries: Arc<Vec<CommandSummary>> = Arc::new(router.summaries());
+        let media_cache = Arc::new(MediaMessageCache::new(500));
         let msg_hook = self.on_message_hook;
         let conn_hook = self.on_connected_hook;
 
@@ -160,9 +161,18 @@ impl MallzEngine {
                 let cfg = Arc::clone(&cfg_msg);
                 let router = Arc::clone(&router);
                 let summaries = Arc::clone(&summaries);
+                let media_cache = Arc::clone(&media_cache);
                 let hook = msg_hook.clone();
 
                 async move {
+                    // Simpan payload media asli (termasuk View-Once) ke cache agar bisa di-download saat di-reply!
+                    if media::detect_media_kind(&raw_ctx.message).is_some() {
+                        media_cache.insert(
+                            raw_ctx.info.id.to_string(),
+                            (*raw_ctx.message).clone(),
+                        );
+                    }
+
                     if cfg.ignore_self && raw_ctx.info.source.is_from_me {
                         return;
                     }
@@ -175,7 +185,14 @@ impl MallzEngine {
                         return;
                     }
 
-                    let mut ctx = Ctx::new(raw_ctx, Arc::clone(&cfg), body, summaries).await;
+                    let mut ctx = Ctx::new(
+                        raw_ctx,
+                        Arc::clone(&cfg),
+                        body,
+                        summaries,
+                        media_cache,
+                    )
+                    .await;
 
                     if let Some((prefix, cmd_name, args, args_text)) = parsed {
                         ctx = ctx.with_command_parts(prefix, cmd_name, args, args_text);

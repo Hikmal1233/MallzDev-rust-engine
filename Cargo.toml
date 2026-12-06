@@ -1,6 +1,6 @@
 [package]
 name = "MallzDev-rust-engine"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors = ["MallzDev"]
 description = "Ergonomic Pure Rust WhatsApp Bot Engine & SDK (gaya zapo-js) dengan Auto LID↔PN, Interactive Buttons, Carousel, Media & Group Helpers"

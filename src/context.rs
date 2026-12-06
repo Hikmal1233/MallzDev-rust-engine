@@ -12,8 +12,8 @@ use crate::error::{EngineError, EngineResult};
 use crate::identity::{SenderIdentity, jid_from_phone};
 use crate::interactive::{CarouselBuilder, InteractiveBuilder};
 use crate::media::{
-    self, DownloadedMedia, MediaKind, build_audio_message, build_document_message,
-    build_image_message, build_sticker_message, build_video_message,
+    self, DownloadedMedia, MediaKind, MediaMessageCache, build_audio_message,
+    build_document_message, build_image_message, build_sticker_message, build_video_message,
 };
 use crate::router::CommandSummary;
 
@@ -42,6 +42,7 @@ pub struct Ctx {
     pub args: Vec<String>,
     pub args_text: String,
     registered_commands: Arc<Vec<CommandSummary>>,
+    media_cache: Arc<MediaMessageCache>,
 }
 
 impl Ctx {
@@ -50,6 +51,7 @@ impl Ctx {
         config: Arc<EngineConfig>,
         body: String,
         registered_commands: Arc<Vec<CommandSummary>>,
+        media_cache: Arc<MediaMessageCache>,
     ) -> Self {
         let sender = SenderIdentity::resolve(&raw).await;
         Self {
@@ -62,6 +64,7 @@ impl Ctx {
             args: Vec::new(),
             args_text: String::new(),
             registered_commands,
+            media_cache,
         }
     }
 
@@ -455,22 +458,50 @@ impl Ctx {
     }
 
     /// Download media dari pesan yang sedang di-reply (quoted).
+    /// Otomatis mengambil salinan media asli dari cache engine jika WhatsApp
+    /// men-strip `media_key` / `file_sha256` pada pesan View-Once!
     pub async fn download_quoted_media(&self) -> EngineResult<DownloadedMedia> {
         let quoted = self
             .quoted()
             .ok_or_else(|| EngineError::Media("Tidak ada pesan yang di-reply".to_string()))?;
-        media::download_from_message(&self.raw.client, &quoted.message).await
+
+        // Prioritaskan pesan asli dari cache (utuh dengan media_key & sha256 untuk View-Once!)
+        if let Some(ref sid) = quoted.stanza_id {
+            if let Some(cached_msg) = self.media_cache.get(sid) {
+                if let Ok(dl) = media::download_from_message(&self.raw.client, &cached_msg).await {
+                    return Ok(dl);
+                }
+            }
+        }
+
+        media::download_from_message(&self.raw.client, &quoted.message)
+            .await
+            .map_err(|err| {
+                let s = err.to_string();
+                if s.contains("Missing file_sha256") || s.contains("media reference") {
+                    EngineError::Media(
+                        "Kunci media tidak tersedia (pesan View-Once sudah di-strip WhatsApp / dikirim sebelum bot online). Kirim View-Once baru saat bot aktif lalu reply lagi!".to_string(),
+                    )
+                } else {
+                    err
+                }
+            })
     }
 
     /// Download media dari pesan ini, atau otomatis fallback ke pesan yang di-reply
-    /// (persis pola `const q = m.quoted || m` di bot WA Node.js!).
+    /// (persis pola `const q = m.quoted || m` di bot WA, termasuk View-Once!).
     pub async fn download_any_media(&self) -> EngineResult<DownloadedMedia> {
         if self.media_kind().is_some() {
             return self.download_media().await;
         }
         if let Some(q) = self.quoted() {
-            if q.media_kind.is_some() {
-                return media::download_from_message(&self.raw.client, &q.message).await;
+            let has_cached = q
+                .stanza_id
+                .as_deref()
+                .and_then(|sid| self.media_cache.get(sid))
+                .is_some();
+            if q.media_kind.is_some() || has_cached {
+                return self.download_quoted_media().await;
             }
         }
         Err(EngineError::Media(
